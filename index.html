@@ -1,0 +1,1307 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>AGV • Manual Control</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/roslib@1/build/roslib.min.js"></script>
+  <style>
+    /* ----- global reset & variables ----- */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    :root {
+      --bg: #f5f7fb;
+      --panel: rgba(255, 255, 255, 0.75);
+      --panel-2: #f0f2f6;
+      --glass: rgba(255, 255, 255, 0.55);
+      --line: rgba(0, 0, 0, 0.08);
+      --text: #000000;
+      --muted: #000000;
+      --ok: #1b9e6b;
+      --ok-dim: #d4f2e4;
+      --warn: #b86b0c;
+      --stop: #dc3545;
+      --stop-dim: #fad6d9;
+      --shadow: 0 12px 40px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.02);
+      --radius: 20px;
+      --radius-sm: 14px;
+      --transition: 0.25s cubic-bezier(0.2, 0, 0, 1);
+      --sans: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      --mono: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      overflow-x: hidden;
+      overscroll-behavior: none;
+      user-select: none;
+    }
+
+   /* subtle background pattern */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: radial-gradient(circle at 20% 30%, rgba(27, 158, 107, 0.03) 0%, transparent 50%),
+        radial-gradient(circle at 80% 70%, rgba(27, 158, 107, 0.02) 0%, transparent 50%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ----- glassmorphism helpers ----- */
+    .glass {
+      background: var(--glass);
+      backdrop-filter: blur(12px) saturate(1.2);
+      -webkit-backdrop-filter: blur(12px) saturate(1.2);
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      box-shadow: var(--shadow);
+    }
+    .glass-dark {
+      background: var(--panel);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid var(--line);
+    }
+
+    /* ----- connect screen ----- */
+    #connectScreen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      position: relative;
+      z-index: 1;
+    }
+    .card {
+      width: 100%;
+      max-width: 480px;
+      background: var(--panel);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-radius: var(--radius);
+      padding: 36px 32px;
+      border: 1px solid rgba(255, 255, 255, 0.5);
+      box-shadow: var(--shadow);
+      transition: var(--transition);
+    }
+    .card:hover {
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.05), 0 6px 20px rgba(0, 0, 0, 0.02);
+    }
+    .eyebrow {
+      font-family: var(--mono);
+      font-size: 15px;
+      letter-spacing: 2.5px;
+      text-transform: uppercase;
+      color: #000000;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .card h1 {
+      font-size: 36px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin: 0 0 28px 0;
+      color: var(--text);
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+    .field input {
+      background: rgba(255, 255, 255, 0.6);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      padding: 14px 16px;
+      font-family: var(--mono);
+      font-size: 19px;
+      color: var(--text);
+      outline: none;
+      transition: var(--transition);
+      width: 100%;
+    }
+    .field input:focus {
+      border-color: var(--ok);
+      box-shadow: 0 0 0 4px rgba(27, 158, 107, 0.08);
+      background: rgba(255, 255, 255, 0.85);
+    }
+    .row {
+      display: flex;
+      gap: 14px;
+    }
+    .row .field {
+      flex: 1;
+    }
+
+    .btn {
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 18px 22px;
+      font-family: var(--sans);
+      font-weight: 600;
+      font-size: 19px;
+      letter-spacing: 0.2px;
+      cursor: pointer;
+      transition: var(--transition);
+      width: 100%;
+      touch-action: manipulation;
+      background: var(--ok);
+      color: white;
+      box-shadow: 0 4px 12px rgba(27, 158, 107, 0.2);
+    }
+    .btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 24px rgba(27, 158, 107, 0.25);
+    }
+    .btn:active {
+      transform: translateY(0px);
+      box-shadow: 0 2px 8px rgba(27, 158, 107, 0.2);
+    }
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+
+    .status-line {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 22px;
+      font-family: var(--sans);
+      font-size: 17px;
+      color: var(--muted);
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #d0d5dd;
+      flex-shrink: 0;
+      transition: var(--transition);
+    }
+    .dot.pending { background: var(--warn); box-shadow: 0 0 0 4px rgba(184, 107, 12, 0.12); }
+    .dot.on { background: var(--ok); box-shadow: 0 0 0 4px rgba(27, 158, 107, 0.15); }
+    .dot.off { background: var(--stop); box-shadow: 0 0 0 4px rgba(220, 53, 69, 0.12); }
+
+    .recent {
+      margin-top: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .recent-label {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--muted);
+      width: 100%;
+      margin-bottom: 2px;
+    }
+    .recent button {
+      background: rgba(255, 255, 255, 0.5);
+      backdrop-filter: blur(4px);
+      border: 1px solid var(--line);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 15px;
+      padding: 6px 14px;
+      border-radius: 40px;
+      cursor: pointer;
+      transition: var(--transition);
+    }
+    .recent button:hover {
+      border-color: var(--ok);
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.8);
+    }
+
+    /* ----- console screen ----- */
+    #consoleScreen {
+      display: none;
+      min-height: 100vh;
+      position: relative;
+      z-index: 1;
+    }
+    .wrap {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding: 20px;
+      gap: 20px;
+      padding-top: max(20px, env(safe-area-inset-top));
+      padding-bottom: max(20px, env(safe-area-inset-bottom));
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--panel);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-radius: var(--radius);
+      padding: 16px 24px;
+      border: 1px solid rgba(255, 255, 255, 0.5);
+      box-shadow: var(--shadow);
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .header-right h1 {
+      font-size: 27px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin: 0;
+    }
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--sans);
+      font-weight: 600;
+      font-size: 17px;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.3);
+      padding: 6px 16px 6px 12px;
+      border-radius: 40px;
+      backdrop-filter: blur(4px);
+      border: 1px solid var(--line);
+    }
+    .status .dot {
+      width: 8px;
+      height: 8px;
+    }
+
+    /* ----- main grid ----- */
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 280px 1fr 280px;
+      gap: 20px;
+    }
+    @media (max-width: 1024px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+      .center-panel {
+        order: -1;
+      }
+    }
+
+    .panel {
+      background: var(--panel);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-radius: var(--radius);
+      padding: 22px 20px;
+      border: 1px solid rgba(255, 255, 255, 0.5);
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .panel h2 {
+      font-size: 15px;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 600;
+      margin: 0;
+      opacity: 0.7;
+    }
+
+    /* logo (header, top-left) */
+    .logo-row {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+    }
+    .logo-row img {
+      max-height: 40px;
+      max-width: 180px;
+      object-fit: contain;
+      filter: grayscale(0.2) brightness(0.98);
+      transition: var(--transition);
+    }
+    .logo-row img:hover {
+      filter: grayscale(0);
+    }
+
+    /* company logo, top-right of header */
+    .header-logo {
+      max-height: 34px;
+      max-width: 170px;
+      object-fit: contain;
+      display: block;
+    }
+    @media (max-width: 480px) {
+      .header-logo { max-height: 26px; max-width: 120px; }
+    }
+
+    /* toggle */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--sans);
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.35);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      padding: 10px 16px;
+      backdrop-filter: blur(4px);
+    }
+    .toggle-switch {
+      position: relative;
+      width: 48px;
+      height: 28px;
+      border-radius: 40px;
+      border: 1px solid var(--line);
+      background: var(--panel-2);
+      padding: 0;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: var(--transition);
+    }
+    .toggle-switch .toggle-knob {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: white;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+      transition: var(--transition);
+    }
+    .toggle-switch.on {
+      background: var(--ok);
+      border-color: var(--ok);
+    }
+    .toggle-switch.on .toggle-knob {
+      transform: translateX(20px);
+      background: white;
+    }
+    .toggle-switch:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .hint {
+      font-size: 16px;
+      color: var(--muted);
+      line-height: 1.6;
+      opacity: 0.7;
+    }
+
+    /* ----- center panel (dpad) ----- */
+    .center-panel {
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+    }
+    .dpad-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 80px);
+      grid-template-rows: repeat(3, 80px);
+      gap: 10px;
+      width: min(280px, 100%);
+    }
+    @media (max-width: 480px) {
+      .dpad-grid {
+        grid-template-columns: repeat(3, minmax(68px, 22vw));
+        grid-template-rows: repeat(3, minmax(68px, 22vw));
+        gap: 8px;
+      }
+    }
+    .dpad-cell {
+      visibility: hidden;
+    }
+    .dpad-btn {
+      border: none;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.6);
+      backdrop-filter: blur(4px);
+      border: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: none;
+      transition: var(--transition);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+    }
+    .dpad-btn svg {
+      width: 28px;
+      height: 28px;
+      fill: var(--muted);
+      transition: var(--transition);
+    }
+    .dpad-btn:hover {
+      border-color: var(--ok);
+      background: rgba(255, 255, 255, 0.85);
+    }
+    .dpad-btn:active,
+    .dpad-btn.active {
+      background: var(--ok-dim);
+      border-color: var(--ok);
+      box-shadow: 0 0 0 4px rgba(27, 158, 107, 0.08);
+      transform: translateY(1px);
+    }
+    .dpad-btn.active svg {
+      fill: var(--ok);
+    }
+    .dpad-btn:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+
+    .estop-center {
+      border-radius: 18px;
+      border: 1px solid var(--stop-dim);
+      background: rgba(255, 255, 255, 0.6);
+      backdrop-filter: blur(4px);
+      font-family: var(--sans);
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 1.2px;
+      color: #000000;
+      font-size: 16px;
+      cursor: pointer;
+      transition: var(--transition);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+    }
+    .estop-center:hover {
+      background: rgba(255, 255, 255, 0.85);
+    }
+    .estop-center:active {
+      transform: translateY(1px);
+    }
+    .estop-center.tripped {
+      background: var(--stop);
+      color: white;
+      border-color: var(--stop);
+      box-shadow: 0 0 0 4px rgba(220, 53, 69, 0.12);
+    }
+    .estop-center:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+
+    .vector-readout {
+      display: flex;
+      gap: 32px;
+      font-family: var(--mono);
+    }
+    .vector-readout .item {
+      text-align: center;
+    }
+    .vector-readout .num {
+      font-size: 38px;
+      font-weight: 700;
+      color: #000000;
+      letter-spacing: -0.02em;
+    }
+    .vector-readout .lbl {
+      font-size: 14px;
+      color: var(--muted);
+      letter-spacing: 1px;
+      margin-top: 4px;
+      opacity: 0.6;
+    }
+
+    /* sliders */
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .slider-row .top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 17px;
+      color: var(--muted);
+    }
+    .slider-row .top span.val {
+      font-family: var(--sans);
+      font-weight: 700;
+      color: var(--text);
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 4px;
+      background: var(--line);
+      outline: none;
+      transition: var(--transition);
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--ok);
+      cursor: pointer;
+      border: 3px solid white;
+      box-shadow: 0 2px 8px rgba(27, 158, 107, 0.2);
+    }
+    input[type="range"]:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+
+    /* actuator */
+    .actuator-status {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--sans);
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.35);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      backdrop-filter: blur(4px);
+    }
+    .actuator-status.moving-up { color: #000000; border-color: var(--ok); }
+    .actuator-status.moving-down { color: #000000; border-color: var(--warn); }
+
+    .actuator-msg {
+      font-family: var(--sans);
+      font-size: 16px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      background: rgba(184, 107, 12, 0.06);
+      border: 1px solid var(--warn);
+      color: #000000;
+      display: none;
+    }
+    .actuator-msg.ok {
+      background: rgba(27, 158, 107, 0.06);
+      border-color: var(--ok);
+      color: #000000;
+    }
+
+    .actuator-row {
+      display: flex;
+      gap: 12px;
+    }
+    .act-btn {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 14px 8px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      font-family: var(--sans);
+      font-weight: 700;
+      font-size: 18px;
+      letter-spacing: 0.2px;
+      transition: var(--transition);
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.35);
+      backdrop-filter: blur(4px);
+      color: var(--text);
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.01);
+    }
+    .act-btn svg { width: 24px; height: 24px; transition: var(--transition); }
+    .act-btn:active { transform: translateY(1px); }
+    .act-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+    .act-up { border-color: var(--ok); }
+    .act-up svg { fill: var(--ok); }
+    .act-up:hover { background: rgba(27, 158, 107, 0.06); }
+    .act-down { border-color: var(--warn); }
+    .act-down svg { fill: var(--warn); }
+    .act-down:hover { background: rgba(184, 107, 12, 0.06); }
+    .act-stop { border-color: var(--stop-dim); width: 100%; }
+    .act-stop svg { fill: var(--stop); }
+    .act-stop:hover { background: rgba(220, 53, 69, 0.06); }
+
+    /* mission trigger */
+    .act-trigger {
+      border-color: #3a4ba8;
+      width: 100%;
+      background: rgba(58, 75, 168, 0.02);
+    }
+    .act-trigger svg { fill: none; stroke: #3a4ba8; stroke-width: 2.5; transition: var(--transition); }
+    .act-trigger:hover { background: rgba(58, 75, 168, 0.06); }
+    .act-trigger:disabled { opacity: 0.4; cursor: not-allowed; }
+    .act-trigger .spin {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(58, 75, 168, 0.15);
+      border-top-color: #3a4ba8;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .link-btn {
+      background: rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(4px);
+      border: 1px solid var(--line);
+      color: var(--muted);
+      font-family: var(--sans);
+      font-weight: 600;
+      font-size: 17px;
+      padding: 8px 16px;
+      border-radius: 40px;
+      cursor: pointer;
+      transition: var(--transition);
+    }
+    .link-btn:hover {
+      color: var(--text);
+      border-color: var(--stop);
+      background: rgba(255, 255, 255, 0.6);
+    }
+
+    /* responsive */
+    @media (max-width: 480px) {
+      .card { padding: 24px 18px; }
+      .card h1 { font-size: 26px; }
+      header { padding: 14px 16px; }
+      .id-block h1 { font-size: 20px; }
+      .panel { padding: 18px 14px; }
+      .wrap { padding: 12px; gap: 14px; }
+      .vector-readout .num { font-size: 26px; }
+    }
+    @media (max-width: 360px) {
+      .row { flex-direction: column; }
+      .dpad-grid { gap: 6px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ============ CONNECT SCREEN ============ -->
+<div id="connectScreen">
+  <div class="card">
+    <h1>Connect to robot</h1>
+
+    <div class="field" style="margin-bottom:18px;">
+      Robot name
+      <div style="font-family:var(--mono); font-size:18px; color:var(--text); font-weight:600; padding:14px 16px; background:rgba(255,255,255,0.4); border:1px solid var(--line); border-radius:var(--radius-sm);">TEIMOVER500M20265001</div>
+    </div>
+
+    <div class="row">
+      <label class="field" style="flex:2;">
+        IP address
+        <input type="text" id="robotIp" placeholder="192.168.1.50" />
+      </label>
+      <label class="field" style="flex:1;">
+        Port
+        <input type="text" id="robotPort" placeholder="9090" value="9090" />
+      </label>
+    </div>
+
+    <button class="btn" id="connectAndOpenBtn">Connect to robot</button>
+
+    <div class="status-line">
+      <span class="dot" id="connectDot"></span>
+      <span id="connectStatusText">Enter a robot IP</span>
+    </div>
+
+    <div class="recent" id="recentWrap" style="display:none;">
+      <div class="recent-label">recent robots</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ JOYSTICK CONSOLE ============ -->
+<div id="consoleScreen">
+  <div class="wrap">
+    <header>
+      <div class="logo-row">
+        <img id="companyLogo" src="Taikishaimage1.png" alt="logo" onerror="this.style.display='none';" />
+      </div>
+      <div class="header-right">
+        <button class="link-btn" id="disconnectBtn">✕ Disconnect</button>
+        <h1 id="robotNameDisplay">TEIMOVER500M20265001</h1>
+        <div class="status">
+          <span class="dot on" id="statusDot"></span>
+          <span id="statusText">connected</span>
+        </div>
+        <img class="header-logo" src="taikisha-logo.png" alt="Taikisha India" onerror="this.style.display='none';" />
+      </div>
+    </header>
+
+    <main>
+      <section class="panel">
+        <h2>mode</h2>
+        <div class="toggle-row">
+          <span id="manualModeLabel">Manual Mode: OFF</span>
+          <button class="toggle-switch" id="manualModeToggle" role="switch" aria-checked="false">
+            <span class="toggle-knob"></span>
+          </button>
+        </div>
+      </section>
+
+      <section class="panel center-panel">
+        <div class="dpad-grid">
+          <div class="dpad-cell"></div>
+          <button class="dpad-btn" id="btnFwd" aria-label="Forward">
+            <svg viewBox="0 0 24 24"><path d="M12 4 L20 14 L14 14 L14 20 L10 20 L10 14 L4 14 Z"/></svg>
+          </button>
+          <div class="dpad-cell"></div>
+
+          <button class="dpad-btn" id="btnLeft" aria-label="Left">
+            <svg viewBox="0 0 24 24"><path d="M4 12 L14 4 L14 10 L20 10 L20 14 L14 14 L14 20 Z"/></svg>
+          </button>
+          <button class="estop-center" id="estop">STOP</button>
+          <button class="dpad-btn" id="btnRight" aria-label="Right">
+            <svg viewBox="0 0 24 24"><path d="M20 12 L10 4 L10 10 L4 10 L4 14 L10 14 L10 20 Z"/></svg>
+          </button>
+
+          <div class="dpad-cell"></div>
+          <button class="dpad-btn" id="btnRev" aria-label="Reverse">
+            <svg viewBox="0 0 24 24"><path d="M12 20 L4 10 L10 10 L10 4 L14 4 L14 10 L20 10 Z"/></svg>
+          </button>
+          <div class="dpad-cell"></div>
+        </div>
+
+        <div class="vector-readout">
+          <div class="item">
+            <div class="num" id="linOut">0.00</div>
+            <div class="lbl">linear x (m/s)</div>
+          </div>
+          <div class="item">
+            <div class="num" id="angOut">0.00</div>
+            <div class="lbl">angular z (rad/s)</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>speed limits</h2>
+        <div class="slider-row">
+          <div class="top"><span>Max linear</span><span class="val" id="maxLinVal">0.10 m/s</span></div>
+          <input type="range" id="maxLin" min="0.00" max="1.5" step="0.05" value="0.1" />
+        </div>
+        <div class="slider-row">
+          <div class="top"><span>Max angular</span><span class="val" id="maxAngVal">0.1 rad/s</span></div>
+          <input type="range" id="maxAng" min="0.0" max="3.0" step="0.1" value="0.1" />
+        </div>
+        <div class="hint">Release pad or hit STOP to send zero velocity instantly.</div>
+
+        <h2>actuator</h2>
+        <div class="actuator-status" id="actuatorStatus">
+          <span class="dot" id="actuatorDot"></span>
+          <span id="actuatorStatusText">Ready</span>
+        </div>
+        <div class="actuator-msg" id="actuatorMsg"></div>
+        <div class="actuator-row">
+          <button class="act-btn act-up" id="btnActUp">
+            <svg viewBox="0 0 24 24"><path d="M12 5 L19 14 L14.5 14 L14.5 19 L9.5 19 L9.5 14 L5 14 Z"/></svg>
+            <span>Up</span>
+          </button>
+          <button class="act-btn act-down" id="btnActDown">
+            <svg viewBox="0 0 24 24"><path d="M12 19 L5 10 L9.5 10 L9.5 5 L14.5 5 L14.5 10 L19 10 Z"/></svg>
+            <span>Down</span>
+          </button>
+        </div>
+        <button class="act-btn act-stop" id="btnActStop">
+          <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+          <span>Stop</span>
+        </button>
+
+        <h2>mission</h2>
+        <button class="act-btn act-trigger" id="btnTrigger">
+          <svg viewBox="0 0 24 24" class="trigger-icon"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+          <span id="triggerLabel">Trigger Mission</span>
+        </button>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+(function(){
+  // ---------- fixed (hidden) config ----------
+  const FIXED_VEL_TOPIC = '/html_vel';
+  const CONNECTION_PROBE_TIMEOUT = 5000;  // 5 seconds for probe
+  const CONNECTION_ESTABLISH_TIMEOUT = 10000;  // 10 seconds for ROS connection
+
+  // ---------- state ----------
+  let ros = null;
+  let cmdVelTopic = null;
+  let connected = false;
+  let estopped = false;
+  let actuatorUpSrv = null;
+  let actuatorDownSrv = null;
+  let actuatorStopSrv = null;
+  let missionTriggerSrv = null;
+
+  const connectScreen = document.getElementById('connectScreen');
+  const consoleScreen = document.getElementById('consoleScreen');
+
+  // ---------- connect screen refs ----------
+  const robotIp = document.getElementById('robotIp');
+  const robotPort = document.getElementById('robotPort');
+  const connectAndOpenBtn = document.getElementById('connectAndOpenBtn');
+  const connectDot = document.getElementById('connectDot');
+  const connectStatusText = document.getElementById('connectStatusText');
+  const recentWrap = document.getElementById('recentWrap');
+
+  const DEFAULT_ROBOT_NAME = 'TEIMOVER500M20265001';
+
+  function setConnectStatus(state, text){
+    connectDot.className = 'dot ' + state;
+    connectStatusText.textContent = text;
+  }
+
+  function loadRecents(){
+    let recents = [];
+    try{ recents = JSON.parse(sessionStorage.getItem('agv_recent_ips') || '[]'); }catch(e){}
+    document.querySelectorAll('.recent button').forEach(b => b.remove());
+    if(recents.length === 0){ recentWrap.style.display = 'none'; return; }
+    recentWrap.style.display = 'flex';
+    recents.slice(0,5).forEach(ip => {
+      const b = document.createElement('button');
+      b.textContent = ip;
+      b.addEventListener('click', () => { robotIp.value = ip; });
+      recentWrap.appendChild(b);
+    });
+  }
+  loadRecents();
+
+  function saveRecent(ip){
+    let recents = [];
+    try{ recents = JSON.parse(sessionStorage.getItem('agv_recent_ips') || '[]'); }catch(e){}
+    recents = [ip, ...recents.filter(x => x !== ip)].slice(0,5);
+    sessionStorage.setItem('agv_recent_ips', JSON.stringify(recents));
+  }
+
+  // ---------- speed limit reset ----------
+  function resetSpeedLimits(){
+    maxLinSlider.value = 0.1;
+    maxAngSlider.value = 0.1;
+    maxLinVal.textContent = '0.10 m/s';
+    maxAngVal.textContent = '0.1 rad/s';
+  }
+
+  // ---------- lightweight logger ----------
+  function log(msg){
+    console.log('[AGV]', msg);
+  }
+
+  // ---------- IMPROVED: Connection probe (same logic as Reports page) ----------
+  function probeConnection(ip, port){
+    return new Promise((resolve) => {
+      const wsUrl = `ws://${ip}:${port}`;
+      const t0 = Date.now();
+      let ws;
+      let done = false;
+      
+      try {
+        ws = new WebSocket(wsUrl);
+      } catch(e) {
+        resolve({ ok: false, reason: 'Unable to create WebSocket connection' });
+        return;
+      }
+
+      const finish = (ok, reason = null) => {
+        if(done) return;
+        done = true;
+        clearTimeout(timeout);
+        try { ws.close(); } catch(e) {}
+        resolve(ok ? { ok: true, latency: Date.now() - t0 } : { ok: false, reason });
+      };
+
+      const timeout = setTimeout(() => 
+        finish(false, 'Connection timeout — robot unreachable'), 
+        CONNECTION_PROBE_TIMEOUT);
+
+      ws.onopen = () => finish(true);
+      ws.onerror = () => finish(false, 'Unable to connect to robot');
+      ws.onclose = () => {
+        if(!done) finish(false, 'Connection closed before open');
+      };
+    });
+  }
+
+  // ---------- IMPROVED: Connect with better error handling ----------
+  async function doConnect(ip, port, name){
+    if(!ip){ 
+      setConnectStatus('off', 'Enter a robot IP address.'); 
+      return; 
+    }
+
+    const wsUrl = `ws://${ip}:${port}`;
+    connectAndOpenBtn.disabled = true;
+    setConnectStatus('pending', `Testing connection to ${ip}...`);
+
+    // Step 1: Probe the connection first
+    log(`Probing connection to ${wsUrl}...`);
+    const probeResult = await probeConnection(ip, port);
+    
+    if(!probeResult.ok) {
+      setConnectStatus('off', probeResult.reason || 'Failed to connect');
+      connectAndOpenBtn.disabled = false;
+      log(`Connection probe failed: ${probeResult.reason}`);
+      return;
+    }
+
+    // Step 2: If probe succeeded, connect to ROS
+    log(`Probe successful. Connecting to ROS bridge...`);
+    setConnectStatus('pending', `Connecting to ROS bridge...`);
+
+    ros = new ROSLIB.Ros({ url: wsUrl });
+    
+    const timeout = setTimeout(() => {
+      setConnectStatus('off', 'ROS connection timeout. Check rosbridge status.');
+      connectAndOpenBtn.disabled = false;
+      log('ROS connection timeout');
+      try{ ros.close(); }catch(e){}
+      ros = null;
+    }, CONNECTION_ESTABLISH_TIMEOUT);
+
+    ros.on('connection', () => {
+      clearTimeout(timeout);
+      setConnectStatus('on', 'Connected ✓');
+      saveRecent(ip);
+      connected = true;
+      resetSpeedLimits();
+
+      cmdVelTopic = new ROSLIB.Topic({ ros, name: FIXED_VEL_TOPIC, messageType: 'geometry_msgs/Twist' });
+      actuatorUpSrv = new ROSLIB.Service({ ros, name: '/actuator_up', serviceType: 'std_srvs/Trigger' });
+      actuatorDownSrv = new ROSLIB.Service({ ros, name: '/actuator_down', serviceType: 'std_srvs/Trigger' });
+      actuatorStopSrv = new ROSLIB.Service({ ros, name: '/actuator_stop', serviceType: 'std_srvs/Trigger' });
+      missionTriggerSrv = new ROSLIB.Service({ ros, name: '/mission/trigger', serviceType: 'std_srvs/Trigger' });
+
+      document.getElementById('robotNameDisplay').textContent = name;
+      log('✓ Connected to ' + wsUrl + ' → ' + FIXED_VEL_TOPIC);
+
+      connectScreen.style.display = 'none';
+      consoleScreen.style.display = 'block';
+      connectAndOpenBtn.disabled = false;
+    });
+
+    ros.on('error', (err) => {
+      clearTimeout(timeout);
+      const errorMsg = err?.message || String(err) || 'Unknown error';
+      setConnectStatus('off', `Connection error: ${errorMsg}`);
+      connectAndOpenBtn.disabled = false;
+      log(`ROS connection error: ${errorMsg}`);
+    });
+
+    ros.on('close', () => {
+      if(connected){
+        connected = false;
+        cmdVelTopic = null;
+        actuatorUpSrv = actuatorDownSrv = actuatorStopSrv = missionTriggerSrv = null;
+        setManualModeUI(false);
+        resetSpeedLimits();
+        consoleScreen.style.display = 'none';
+        connectScreen.style.display = 'flex';
+        connectAndOpenBtn.disabled = false;
+        setConnectStatus('off', 'Connection lost. Reconnect.');
+        log('Connection closed by robot');
+      }
+    });
+  }
+
+  // ---------- connect button ----------
+  connectAndOpenBtn.addEventListener('click', () => {
+    const ip = robotIp.value.trim();
+    const port = robotPort.value.trim() || '9090';
+    doConnect(ip, port, DEFAULT_ROBOT_NAME);
+  });
+
+  // ---------- disconnect ----------
+  document.getElementById('disconnectBtn').addEventListener('click', () => {
+    if(ros){ try{ ros.close(); }catch(e){} }
+    connected = false;
+    cmdVelTopic = null;
+    actuatorUpSrv = actuatorDownSrv = actuatorStopSrv = missionTriggerSrv = null;
+    setManualModeUI(false);
+    resetSpeedLimits();
+    consoleScreen.style.display = 'none';
+    connectScreen.style.display = 'flex';
+    connectAndOpenBtn.disabled = false;
+    setConnectStatus('off', 'Disconnected.');
+  });
+
+  // ---------- sliders ----------
+  const maxLinSlider = document.getElementById('maxLin');
+  const maxAngSlider = document.getElementById('maxAng');
+  const maxLinVal = document.getElementById('maxLinVal');
+  const maxAngVal = document.getElementById('maxAngVal');
+  maxLinSlider.addEventListener('input', () => {
+    maxLinVal.textContent = parseFloat(maxLinSlider.value).toFixed(2) + ' m/s';
+  });
+  maxAngSlider.addEventListener('input', () => {
+    maxAngVal.textContent = parseFloat(maxAngSlider.value).toFixed(2) + ' rad/s';
+  });
+
+
+  // ---------- dpad ----------
+  const linOut = document.getElementById('linOut');
+  const angOut = document.getElementById('angOut');
+
+  const btnFwd = document.getElementById('btnFwd');
+  const btnRev = document.getElementById('btnRev');
+  const btnLeft = document.getElementById('btnLeft');
+  const btnRight = document.getElementById('btnRight');
+  const dpadButtons = [btnFwd, btnRev, btnLeft, btnRight];
+
+  let vx = 0, vz = 0;
+  let activeDir = null;
+
+  function updateReadout(){
+    const maxLin = parseFloat(maxLinSlider.value);
+    const maxAng = parseFloat(maxAngSlider.value);
+    const linear = estopped ? 0 : vx * maxLin;
+    const angular = estopped ? 0 : vz * maxAng;
+    linOut.textContent = linear.toFixed(2);
+    angOut.textContent = angular.toFixed(2);
+  }
+
+  function setActive(dir){
+    activeDir = dir;
+    dpadButtons.forEach(b => b.classList.remove('active'));
+    if(dir === 'fwd'){ vx = 1; vz = 0; btnFwd.classList.add('active'); }
+    else if(dir === 'rev'){ vx = -1; vz = 0; btnRev.classList.add('active'); }
+    else if(dir === 'left'){ vx = 0; vz = 1; btnLeft.classList.add('active'); }
+    else if(dir === 'right'){ vx = 0; vz = -1; btnRight.classList.add('active'); }
+    else { vx = 0; vz = 0; }
+    updateReadout();
+    if(dir === null) publishTwistNow(0, 0);
+  }
+
+  function publishTwistNow(linear, angular){
+    if(!connected || !cmdVelTopic) return;
+    cmdVelTopic.publish(new ROSLIB.Message({
+      linear: { x: linear, y: 0, z: 0 },
+      angular: { x: 0, y: 0, z: angular }
+    }));
+  }
+
+  function pressDir(dir){ if(!estopped && manualModeEnabled) setActive(dir); }
+  function releaseDir(dir){ if(activeDir === dir) setActive(null); }
+
+  function wireDpadButton(el, dir){
+    el.addEventListener('mousedown', (e) => { e.preventDefault(); pressDir(dir); });
+    el.addEventListener('mouseup', () => releaseDir(dir));
+    el.addEventListener('mouseleave', () => releaseDir(dir));
+    el.addEventListener('touchstart', (e) => { e.preventDefault(); pressDir(dir); }, { passive:false });
+    el.addEventListener('touchend', (e) => { e.preventDefault(); releaseDir(dir); });
+    el.addEventListener('touchcancel', () => releaseDir(dir));
+  }
+  wireDpadButton(btnFwd, 'fwd');
+  wireDpadButton(btnRev, 'rev');
+  wireDpadButton(btnLeft, 'left');
+  wireDpadButton(btnRight, 'right');
+
+  window.addEventListener('mouseup', () => setActive(null));
+  window.addEventListener('touchend', () => setActive(null));
+
+  // ---------- estop ----------
+  const estopBtn = document.getElementById('estop');
+  estopBtn.addEventListener('click', () => {
+    if(estopBtn.disabled) return;
+    estopped = !estopped;
+    estopBtn.classList.toggle('tripped', estopped);
+    estopBtn.textContent = estopped ? 'RESET' : 'STOP';
+    dpadButtons.forEach(b => b.disabled = estopped || !manualModeEnabled);
+    if(estopped){ setActive(null); log('⚠️ Emergency stop engaged.'); }
+    else { log('Emergency stop reset.'); }
+  });
+
+  // ---------- publish loop ----------
+  setInterval(() => {
+    if(!connected || !cmdVelTopic) return;
+    const maxLin = parseFloat(maxLinSlider.value);
+    const maxAng = parseFloat(maxAngSlider.value);
+    const linear = estopped ? 0 : vx * maxLin;
+    const angular = estopped ? 0 : vz * maxAng;
+    if(!activeDir && !estopped && linear === 0 && angular === 0) return;
+    cmdVelTopic.publish(new ROSLIB.Message({
+      linear: { x: linear, y: 0, z: 0 },
+      angular: { x: 0, y: 0, z: angular }
+    }));
+  }, 100);
+
+  // ---------- actuator ----------
+  const ACTUATOR_RESPONSE_TIMEOUT_MS = 6000;
+  const btnActUp = document.getElementById('btnActUp');
+  const btnActDown = document.getElementById('btnActDown');
+  const btnActStop = document.getElementById('btnActStop');
+  const actuatorStatusEl = document.getElementById('actuatorStatus');
+  const actuatorStatusText = document.getElementById('actuatorStatusText');
+  const actuatorDot = document.getElementById('actuatorDot');
+  const actuatorMsgEl = document.getElementById('actuatorMsg');
+
+  let actuatorDirection = null;
+  let actuatorWatchdog = null;
+
+  function clearActuatorWatchdog(){ if(actuatorWatchdog){ clearTimeout(actuatorWatchdog); actuatorWatchdog = null; } }
+  function armActuatorWatchdog(){
+    clearActuatorWatchdog();
+    actuatorWatchdog = setTimeout(() => {
+      log('[Actuator] timeout — resetting status');
+      setActuatorDirection(null);
+      showActuatorMsg('No response from robot', false);
+    }, ACTUATOR_RESPONSE_TIMEOUT_MS);
+  }
+
+  function showActuatorMsg(msg, ok){
+    if(!msg){ actuatorMsgEl.style.display = 'none'; return; }
+    actuatorMsgEl.textContent = msg;
+    actuatorMsgEl.style.display = 'block';
+    actuatorMsgEl.classList.toggle('ok', !!ok);
+  }
+
+  function setActuatorDirection(dir){
+    actuatorDirection = dir;
+    actuatorStatusEl.classList.remove('moving-up', 'moving-down');
+    actuatorDot.classList.remove('on', 'pending');
+    if(dir === 'up'){ actuatorStatusEl.classList.add('moving-up'); actuatorDot.classList.add('on'); actuatorStatusText.textContent = 'Moving Up'; }
+    else if(dir === 'down'){ actuatorStatusEl.classList.add('moving-down'); actuatorDot.classList.add('pending'); actuatorStatusText.textContent = 'Moving Down'; }
+    else { actuatorStatusText.textContent = 'Ready'; }
+  }
+
+  function callActuator(dir){
+    if(!manualModeEnabled) return;
+    const srv = dir === 'up' ? actuatorUpSrv : actuatorDownSrv;
+    const name = dir === 'up' ? '/actuator_up' : '/actuator_down';
+    setActuatorDirection(dir);
+    showActuatorMsg('', false);
+    armActuatorWatchdog();
+    if(!connected || !srv){
+      clearActuatorWatchdog();
+      setActuatorDirection(null);
+      showActuatorMsg('Robot offline', false);
+      log('[Actuator] ' + name + ' skipped');
+      return;
+    }
+    srv.callService(new ROSLIB.ServiceRequest({}), (result) => {
+      clearActuatorWatchdog();
+      log('[Actuator] ' + name + ' → ' + JSON.stringify(result));
+      if(!result || !result.success){
+        showActuatorMsg((result?.message) || (dir.toUpperCase() + ' rejected'), false);
+        setActuatorDirection(null);
+      }
+    }, (err) => {
+      clearActuatorWatchdog();
+      log('[Actuator] ' + name + ' error: ' + err);
+      showActuatorMsg('Error: ' + (err || 'unknown'), false);
+      setActuatorDirection(null);
+    });
+  }
+
+  function stopActuator(){
+    clearActuatorWatchdog();
+    setActuatorDirection(null);
+    showActuatorMsg('', false);
+    if(!connected || !actuatorStopSrv){ log('[Actuator] stop skipped'); return; }
+    actuatorStopSrv.callService(new ROSLIB.ServiceRequest({}), (result) => {
+      log('[Actuator] /actuator_stop → ' + JSON.stringify(result));
+    }, (err) => { log('[Actuator] /actuator_stop error: ' + err); });
+  }
+
+  btnActUp.addEventListener('click', () => callActuator('up'));
+  btnActDown.addEventListener('click', () => callActuator('down'));
+  btnActStop.addEventListener('click', stopActuator);
+
+  // ---------- mission trigger ----------
+  const btnTrigger = document.getElementById('btnTrigger');
+  const triggerLabel = document.getElementById('triggerLabel');
+  let triggerLoading = false;
+
+  function setTriggerLoading(isLoading){
+    triggerLoading = isLoading;
+    btnTrigger.disabled = isLoading;
+    if(isLoading){
+      triggerLabel.textContent = '';
+      const spinner = document.createElement('span');
+      spinner.className = 'spin';
+      btnTrigger.prepend(spinner);
+      triggerLabel.textContent = 'Triggering…';
+    } else {
+      const spinner = btnTrigger.querySelector('.spin');
+      if(spinner) spinner.remove();
+      triggerLabel.textContent = 'Trigger Mission';
+    }
+  }
+
+  btnTrigger.addEventListener('click', () => {
+    if(triggerLoading || !connected || !missionTriggerSrv){
+      if(!connected) log('[Mission] Robot offline');
+      return;
+    }
+    setTriggerLoading(true);
+    missionTriggerSrv.callService(new ROSLIB.ServiceRequest({}), (result) => {
+      setTriggerLoading(false);
+      if(result?.success){ log('[Mission] ✓ ' + (result.message || 'triggered')); }
+      else { log('[Mission] ✗ ' + (result?.message || 'rejected')); }
+    }, (err) => {
+      setTriggerLoading(false);
+      log('[Mission] error: ' + err);
+    });
+  });
+
+  // ---------- manual mode ----------
+  const manualModeToggle = document.getElementById('manualModeToggle');
+  const manualModeLabel = document.getElementById('manualModeLabel');
+  let manualModeEnabled = false;
+  const gatedControls = [btnFwd, btnRev, btnLeft, btnRight, estopBtn, btnActUp, btnActDown, btnActStop];
+
+  function setControlsEnabled(enabled){
+    gatedControls.forEach(b => { b.disabled = !enabled; });
+    maxLinSlider.disabled = !enabled;
+    maxAngSlider.disabled = !enabled;
+    if(!enabled){ setActive(null); if(actuatorDirection) stopActuator(); }
+  }
+
+  function setManualModeUI(enabled){
+    manualModeEnabled = enabled;
+    manualModeToggle.classList.toggle('on', enabled);
+    manualModeToggle.setAttribute('aria-checked', enabled ? 'true' : 'false');
+    manualModeLabel.textContent = 'Manual Mode: ' + (enabled ? 'ON' : 'OFF');
+    setControlsEnabled(enabled);
+  }
+
+  manualModeToggle.addEventListener('click', () => {
+    const desired = !manualModeEnabled;
+    setManualModeUI(desired);
+    log('[Mode] ' + (desired ? 'enabled' : 'disabled'));
+  });
+
+  // lock everything initially
+  setManualModeUI(false);
+})();
+</script>
+</body>
+</html>
